@@ -1,0 +1,6 @@
+{
+  "name": "PhishGuard AI",
+  "description": "Real-time AI phishing, lookalike domain, and email header analyzer with interactive X-Ray viewing, forensic packet drill-down widgets, and live global attack feeds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
