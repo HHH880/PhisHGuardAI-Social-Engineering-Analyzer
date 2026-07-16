@@ -308,127 +308,147 @@ ${content}
 ---
 Generate the risk analysis report JSON matching the schema parameters. Ensure the verdict is one of 'Safe', 'Suspicious', or 'Malicious'. Assign an appropriate integer riskScore from 0 to 100.`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          required: ["riskScore", "verdict", "threatType", "indicators", "xrayHighlights", "packetLog", "attackOrigin", "detailedSummary"],
-          properties: {
-            riskScore: {
-              type: Type.INTEGER,
-              description: "The calculated security threat score from 0 (completely safe) to 100 (critical danger)."
-            },
-            verdict: {
-              type: Type.STRING,
-              description: "Must be 'Safe', 'Suspicious', or 'Malicious'."
-            },
-            threatType: {
-              type: Type.STRING,
-              description: "A short, descriptive threat title, e.g. 'Credential Harvesting', 'Smishing', 'Spear Phishing', 'Clean Domain'."
-            },
-            indicators: {
-              type: Type.ARRAY,
-              description: "Key parsed indicators of concern.",
-              items: {
-                type: Type.OBJECT,
-                required: ["type", "value", "description", "severity"],
-                properties: {
-                  type: {
-                    type: Type.STRING,
-                    description: "Choose one of: 'domain', 'header', 'link', 'content', 'pixel', 'sender', 'urgency'."
-                  },
-                  value: {
-                    type: Type.STRING,
-                    description: "The offending snippet or value (e.g., dkim=fail or lookalike domain)."
-                  },
-                  description: {
-                    type: Type.STRING,
-                    description: "Short details on why this is flagworthy."
-                  },
-                  severity: {
-                    type: Type.STRING,
-                    description: "One of: 'low', 'medium', 'high'."
-                  }
-                }
-              }
-            },
-            xrayHighlights: {
-              type: Type.ARRAY,
-              description: "Exact elements highlighted in the X-Ray view, tracking lookalikes, trackers, or hidden redirects.",
-              items: {
-                type: Type.OBJECT,
-                required: ["target", "analysis", "category"],
-                properties: {
-                  target: {
-                    type: Type.STRING,
-                    description: "The exact substring of code/link/phrase found in the raw text."
-                  },
-                  analysis: {
-                    type: Type.STRING,
-                    description: "Forensic dissection of why this is highly dangerous."
-                  },
-                  category: {
-                    type: Type.STRING,
-                    description: "Choose one of: 'tracking_pixel', 'typosquatting', 'hidden_redirect', 'other'."
-                  }
-                }
-              }
-            },
-            packetLog: {
-              type: Type.ARRAY,
-              description: "Simulated packet/log telemetry entries for user drill-down analysis.",
-              items: {
-                type: Type.OBJECT,
-                required: ["label", "value", "description", "status", "group"],
-                properties: {
-                  label: {
-                    type: Type.STRING,
-                    description: "Short header, e.g. 'SPF Record', 'Domain Registration Age', 'DNS MX Record', 'HTTP Status'."
-                  },
-                  value: {
-                    type: Type.STRING,
-                    description: "The metric or configuration value, e.g. 'Fail', '2 hours', 'unaligned-sender.net'."
-                  },
-                  description: {
-                    type: Type.STRING,
-                    description: "Deeper technical meaning of this metric."
-                  },
-                  status: {
-                    type: Type.STRING,
-                    description: "Choose one of: 'info', 'warning', 'critical', 'pass'."
-                  },
-                  group: {
-                    type: Type.STRING,
-                    description: "Choose one of: 'SMTP Headers', 'DNS Records', 'HTTP Handshake', 'Payload Metadata'."
-                  }
-                }
-              }
-            },
-            attackOrigin: {
+    let response = null;
+    let lastError: any = null;
+    const modelsToTry = ["gemini-2.5-flash", "gemini-1.5-flash", "gemini-3.5-flash"];
+
+    for (const modelName of modelsToTry) {
+      try {
+        console.log(`[PhishGuard] Querying threat scan via Gemini Model: ${modelName}`);
+        response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema: {
               type: Type.OBJECT,
-              description: "Calculated geographic and network origin of the threat.",
-              required: ["country", "countryCode", "ip", "isp", "lat", "lng"],
+              required: ["riskScore", "verdict", "threatType", "indicators", "xrayHighlights", "packetLog", "attackOrigin", "detailedSummary"],
               properties: {
-                country: { type: Type.STRING },
-                countryCode: { type: Type.STRING, description: "Two-letter ISO code, e.g., US, NL, RU, UA, CN." },
-                ip: { type: Type.STRING, description: "IP Address mapping of the server or sender." },
-                isp: { type: Type.STRING, description: "Network host provider name." },
-                lat: { type: Type.NUMBER },
-                lng: { type: Type.NUMBER }
+                riskScore: {
+                  type: Type.INTEGER,
+                  description: "The calculated security threat score from 0 (completely safe) to 100 (critical danger)."
+                },
+                verdict: {
+                  type: Type.STRING,
+                  description: "Must be 'Safe', 'Suspicious', or 'Malicious'."
+                },
+                threatType: {
+                  type: Type.STRING,
+                  description: "A short, descriptive threat title, e.g. 'Credential Harvesting', 'Smishing', 'Spear Phishing', 'Clean Domain'."
+                },
+                indicators: {
+                  type: Type.ARRAY,
+                  description: "Key parsed indicators of concern.",
+                  items: {
+                    type: Type.OBJECT,
+                    required: ["type", "value", "description", "severity"],
+                    properties: {
+                      type: {
+                        type: Type.STRING,
+                        description: "Choose one of: 'domain', 'header', 'link', 'content', 'pixel', 'sender', 'urgency'."
+                      },
+                      value: {
+                        type: Type.STRING,
+                        description: "The offending snippet or value (e.g., dkim=fail or lookalike domain)."
+                      },
+                      description: {
+                        type: Type.STRING,
+                        description: "Short details on why this is flagworthy."
+                      },
+                      severity: {
+                        type: Type.STRING,
+                        description: "One of: 'low', 'medium', 'high'."
+                      }
+                    }
+                  }
+                },
+                xrayHighlights: {
+                  type: Type.ARRAY,
+                  description: "Exact elements highlighted in the X-Ray view, tracking lookalikes, trackers, or hidden redirects.",
+                  items: {
+                    type: Type.OBJECT,
+                    required: ["target", "analysis", "category"],
+                    properties: {
+                      target: {
+                        type: Type.STRING,
+                        description: "The exact substring of code/link/phrase found in the raw text."
+                      },
+                      analysis: {
+                        type: Type.STRING,
+                        description: "Forensic dissection of why this is highly dangerous."
+                      },
+                      category: {
+                        type: Type.STRING,
+                        description: "Choose one of: 'tracking_pixel', 'typosquatting', 'hidden_redirect', 'other'."
+                      }
+                    }
+                  }
+                },
+                packetLog: {
+                  type: Type.ARRAY,
+                  description: "Simulated packet/log telemetry entries for user drill-down analysis.",
+                  items: {
+                    type: Type.OBJECT,
+                    required: ["label", "value", "description", "status", "group"],
+                    properties: {
+                      label: {
+                        type: Type.STRING,
+                        description: "Short header, e.g. 'SPF Record', 'Domain Registration Age', 'DNS MX Record', 'HTTP Status'."
+                      },
+                      value: {
+                        type: Type.STRING,
+                        description: "The metric or configuration value, e.g. 'Fail', '2 hours', 'unaligned-sender.net'."
+                      },
+                      description: {
+                        type: Type.STRING,
+                        description: "Deeper technical meaning of this metric."
+                      },
+                      status: {
+                        type: Type.STRING,
+                        description: "Choose one of: 'info', 'warning', 'critical', 'pass'."
+                      },
+                      group: {
+                        type: Type.STRING,
+                        description: "Choose one of: 'SMTP Headers', 'DNS Records', 'HTTP Handshake', 'Payload Metadata'."
+                      }
+                    }
+                  }
+                },
+                attackOrigin: {
+                  type: Type.OBJECT,
+                  description: "Calculated geographic and network origin of the threat.",
+                  required: ["country", "countryCode", "ip", "isp", "lat", "lng"],
+                  properties: {
+                    country: { type: Type.STRING },
+                    countryCode: { type: Type.STRING, description: "Two-letter ISO code, e.g., US, NL, RU, UA, CN." },
+                    ip: { type: Type.STRING, description: "IP Address mapping of the server or sender." },
+                    isp: { type: Type.STRING, description: "Network host provider name." },
+                    lat: { type: Type.NUMBER },
+                    lng: { type: Type.NUMBER }
+                  }
+                },
+                detailedSummary: {
+                  type: Type.STRING,
+                  description: "A rich, in-depth Markdown summary explaining the technical attack path, psychological hooks used, and remediation instructions."
+                }
               }
-            },
-            detailedSummary: {
-              type: Type.STRING,
-              description: "A rich, in-depth Markdown summary explaining the technical attack path, psychological hooks used, and remediation instructions."
             }
           }
+        });
+
+        if (response && response.text) {
+          break; // Succeeded!
         }
+      } catch (err: any) {
+        console.warn(`[PhishGuard] Gemini model ${modelName} call failed or rate-limited:`, err.message || String(err));
+        lastError = err;
       }
-    });
+    }
+
+    if (!response || !response.text) {
+      throw lastError || new Error("All cascade models failed to respond or return valid output.");
+    }
 
     const resultText = response.text;
     if (!resultText) {
